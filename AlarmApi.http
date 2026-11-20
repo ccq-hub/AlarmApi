@@ -1,0 +1,6 @@
+@AlarmApi_HostAddress = http://localhost:5131
+
+GET {{AlarmApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
