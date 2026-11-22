@@ -12,25 +12,6 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
-
 app.MapGet("/api/health", () => new
 {
     status = "ok",
@@ -40,9 +21,31 @@ app.MapGet("/api/health", () => new
 })
 .WithName("GetHealth");
 
-app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
+// 这个放在 app.Run() 的上面
+app.MapGet("/api/devices", () => 
 {
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+    // 用你刚写的构造函数，造三个假设备
+    var devices = new List<Device>
+    {
+        new Device(1, "大门摄像头", "192.168.1.100"),
+        new Device(2, "烟雾报警器", "192.168.1.101"),
+        new Device(3, "红外传感器", "192.168.1.102")
+    };
+    
+    // 直接返回这个列表，框架会自动帮你转成 JSON 数组
+    return devices; 
+});
+
+app.Run();
+public class Device
+{
+    public int Id { get; set; }
+    public string Name { get; set; }
+    public string Ip{ get; set; }
+    public Device(int Id, string Name, string Ip)
+    {
+        this.Id = Id;
+        this.Name = Name;
+        this.Ip = Ip;
+    }
 }
