@@ -1,8 +1,13 @@
-var builder = WebApplication.CreateBuilder(args);
 
+using Microsoft.EntityFrameworkCore; // 👈 加在这
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddDbContext<AlarmDbContext>(options =>
+    options.UseSqlite("Data Source=alarm.db"));
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+
 
 var app = builder.Build();
 
@@ -90,9 +95,15 @@ List<Device> Getdevices(int? take = null)
 public class Device
 {
     // 问题4修改：把 Ip 改成 IpAddress
-    public int Id { get; }
-    public string Name { get; }
-    public string IpAddress { get; }
+     public int Id { get; private set; }
+    public string Name { get; private set; }
+    public string IpAddress { get; private set; }
+     // 🚪 给 EF Core 留的暗门（外部代码 new 不出来，但数据库内部能用）
+    private Device() 
+    { 
+        Name = string.Empty;
+        IpAddress = string.Empty;
+    }
 
     // 问题4修改：参数名改成小写的 id, name, ipAddress
     public Device(int id, string name, string ipAddress)
