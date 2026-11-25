@@ -22,40 +22,112 @@ app.MapGet("/api/health", () => new
 .WithName("GetHealth");
 
 // 这个放在 app.Run() 的上面
-app.MapGet("/api/devices", (int? take) =>  Getdevices(take));
+// 1. 把 MapGet 改成带大括号的完整写法，以便返回不同的 HTTP 状态码
+app.MapGet("/api/devices", IResult (int? take) => 
+{
+    // 拦截非法参数：如果传了值，且小于0，直接返回 400
+    if (take.HasValue && take.Value <= 0)
+    {
+        // Results.BadRequest 会自动把状态码设为 400，并把你给的对象转成 JSON
+        return Results.BadRequest(new { error = "take 参数不能小于等于 0" });
+    }
+
+    // 参数合法，调用你写的方法获取数据
+    var devices = Getdevices(take);
+    
+    // Results.Ok 会自动把状态码设为 200，并转成 JSON
+    return Results.Ok(devices);
+});
+// ========= 临时安检测试区（测完就删） =========
+Console.WriteLine("--- 开始安检测试 ---");
+
+void TestIP(string? testIp)
+{
+    try
+    {
+        // 尝试创建对象
+        var d = new Device(99, "测试设备", testIp!);
+        Console.WriteLine($"✅ 通过：{testIp}");
+    }
+    catch (Exception ex)
+    {
+        // 捕获异常，打印出红色的错误信息
+        Console.WriteLine($"❌ 拦截：{ex.Message}");
+    }
+}
+
+// 1 条合法，5 条非法（死里测）
+TestIP("192.168.1.103"); // 合法
+TestIP("");              // 空串
+TestIP(null);            // null
+TestIP("192.168.1");     // 段数不够
+TestIP("256.1.1.1");     // 越界
+TestIP("192.168.1.10O"); // 字母 O 伪装
+
+Console.WriteLine("--- 测试结束 ---");
+// ==============================================
 
 app.Run();
-List<Device>  Getdevices(int? take=null)
+// 2. 你的获取数据方法（因为外层已经拦截了负数，这里逻辑可以简化）
+List<Device> Getdevices(int? take = null)
 {
-    // 用你刚写的构造函数，造三个假设备
     var devices = new List<Device>
     {
         new Device(1, "大门摄像头", "192.168.1.100"),
         new Device(2, "烟雾报警器", "192.168.1.101"),
         new Device(3, "红外传感器", "192.168.1.102")
     };
-    if (take.HasValue && take.Value>=0)
+
+    // 如果 take 有值，就取前 N 个；否则返回全部
+    if (take.HasValue)
     {
-         return devices.Take(take.Value).ToList();
+        return devices.Take(take.Value).ToList();
     }
-    else
-    {
-         // 直接返回这个列表，框架会自动帮你转成 JSON 数组
+    
     return devices; 
-    }
 }
 
 public class Device
 {
-    public int Id { get; set; }
-    public string Name { get; set; }
-    public string Ip{ get; set; }
-    public Device(int Id, string Name, string Ip)
+    // 问题4修改：把 Ip 改成 IpAddress
+    public int Id { get; }
+    public string Name { get; }
+    public string IpAddress { get; }
+
+    // 问题4修改：参数名改成小写的 id, name, ipAddress
+    public Device(int id, string name, string ipAddress)
     {
-        this.Id = Id;
-        this.Name = Name;
-        this.Ip = Ip;
+        // 问题1修改：改成 IsNullOrWhiteSpace
+        if (string.IsNullOrWhiteSpace(ipAddress))
+        {
+            throw new ArgumentException("IP 不能为空或纯空格");
+        }
+
+        var parts = ipAddress.Split('.');
+        if (parts.Length != 4)
+        {
+            throw new ArgumentException($"IP 格式不合法：{ipAddress}（必须是4段）");
+        }
+
+        foreach (var part in parts)
+        {
+            // 问题2修改：不用 TryParse，严格检查每个字符是不是数字，并检查长度
+            if (part.Length == 0 || part.Length > 3 || !part.All(char.IsAsciiDigit))
+            {
+                throw new ArgumentException($"IP 格式不合法：{ipAddress}（包含非数字字符或段过长）");
+            }
+            
+            // 转成数字查越界（此时肯定是纯数字了，直接 int.Parse 不会报错）
+            int num = int.Parse(part);
+            if (num < 0 || num > 255)
+            {
+                throw new ArgumentException($"IP 格式不合法：{ipAddress}（数字越界）");
+            }
+        }
+
+        // 赋值
+        this.Id = id;
+        this.Name = name;
+        this.IpAddress = ipAddress;
     }
 }
-
-
