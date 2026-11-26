@@ -10,6 +10,27 @@ builder.Services.AddOpenApi();
 
 
 var app = builder.Build();
+// ... 前面的代码保持不变 ...
+
+// 就加在这里（在 app.Run() 上面）
+using (var scope = app.Services.CreateScope())
+{
+    
+    // 从作用域里拿到数据库管理员
+    var dbContext = scope.ServiceProvider.GetRequiredService<AlarmDbContext>();
+     // 强制建库建表！
+    dbContext.Database.EnsureCreated(); 
+    if (!dbContext.Devices.Any())
+    {
+        dbContext.Devices.Add( new Device(1, "大门摄像头", "192.168.1.100"));
+        dbContext.Devices.Add( new Device(2, "烟雾报警器", "192.168.1.101"));
+        dbContext.Devices.Add( new Device(3, "红外传感器", "192.168.1.102"));
+        dbContext.SaveChanges();
+    }
+    
+   
+}
+
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -28,7 +49,7 @@ app.MapGet("/api/health", () => new
 
 // 这个放在 app.Run() 的上面
 // 1. 把 MapGet 改成带大括号的完整写法，以便返回不同的 HTTP 状态码
-app.MapGet("/api/devices", IResult (int? take) => 
+app.MapGet("/api/devices", IResult (AlarmDbContext db, int? take) => 
 {
     // 拦截非法参数：如果传了值，且小于0，直接返回 400
     if (take.HasValue && take.Value <= 0)
@@ -36,9 +57,13 @@ app.MapGet("/api/devices", IResult (int? take) =>
         // Results.BadRequest 会自动把状态码设为 400，并把你给的对象转成 JSON
         return Results.BadRequest(new { error = "take 参数不能小于等于 0" });
     }
-
-    // 参数合法，调用你写的方法获取数据
-    var devices = Getdevices(take);
+    var quary = db.Devices.AsQueryable();
+    if (take.HasValue)
+    {
+        quary = quary.Take(take.Value);
+    }
+    var devices = quary.ToList();
+    
     
     // Results.Ok 会自动把状态码设为 200，并转成 JSON
     return Results.Ok(devices);
@@ -73,24 +98,7 @@ Console.WriteLine("--- 测试结束 ---");
 // ==============================================
 
 app.Run();
-// 2. 你的获取数据方法（因为外层已经拦截了负数，这里逻辑可以简化）
-List<Device> Getdevices(int? take = null)
-{
-    var devices = new List<Device>
-    {
-        new Device(1, "大门摄像头", "192.168.1.100"),
-        new Device(2, "烟雾报警器", "192.168.1.101"),
-        new Device(3, "红外传感器", "192.168.1.102")
-    };
 
-    // 如果 take 有值，就取前 N 个；否则返回全部
-    if (take.HasValue)
-    {
-        return devices.Take(take.Value).ToList();
-    }
-    
-    return devices; 
-}
 
 public class Device
 {
