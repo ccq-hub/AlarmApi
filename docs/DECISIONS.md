@@ -68,6 +68,26 @@
 - **原因**：`int.TryParse` 的目标是「能不能转成整数」，它容忍前导空格、正号、前导零；而 IPv4 协议只允许 0–9 组成的十进制写法，两者目标不同，用它做校验等于放宽了契约。
 - **结论**：每段改成三条判断——长度不为 0、长度不超过 3、每个字符都是 ASCII 数字，再 `int.Parse` 查 255 越界。段长检查顺带挡住 `192.168.1.0001` 这类四位写法，`int.Parse` 也就不会溢出了。
 
+---
+
+## 010　数据库初始化与查询的两条规矩
+
+### 010-A　启动时用临时 Scope 建表，种子数据由 `Any()` 守卫
+
+- **决策**：在 `app.Run()` 之前用 `app.Services.CreateScope()` 取一个临时的 `AlarmDbContext`，调用 `EnsureCreated()` 建表；随后用 `if (!db.Devices.Any())` 守卫插入初始三条数据，再 `SaveChanges()`。
+- **为什么必须建 Scope**：`DbContext` 注册的生命周期是 Scoped，而 `app.Run()` 之前没有任何 HTTP 请求，也就没有请求作用域；直接向根容器索取会抛出「不能从根服务提供程序解析 Scoped 服务」。`CreateScope` 是自己伪造一个作用域，用完由 `using` 销毁，连接随之归还。
+- **为什么放在 `app.Run()` 之前**：`Run()` 是阻塞调用，写在它之后的代码永远执行不到。
+- **边界认知**：这套机制只适用于开发与测试。`Any()` 的语义是「**表为空才插**」，不是「缺哪条补哪条」，所以它**不会自愈**——手动删掉一条记录，重启也不会补回来。生产环境不应硬编码种子数据，应由初始化脚本或迁移（Migrations）承担。
+
+### 010-B　查询基于 `IQueryable` 拼装，中途绝不物化
+
+- **决策**：查询一律从 `IQueryable` 出发（`db.Devices.AsQueryable()`，或直接声明 `IQueryable<Device>`），中间允许叠加 `Where`、`OrderBy`、`Take`，**不中途调用 `ToList`**；只在链条末尾物化一次。
+- **为什么要显式写 `AsQueryable`**：`var q = db.Devices;` 会把类型推断成 `DbSet<Device>`，后续 `q = q.Take(n)` 返回的是 `IQueryable<Device>`，类型对不上直接编译失败。显式声明 `IQueryable<Device>` 或先 `AsQueryable()` 都能解决，后者只是省一行声明。
+- **执行时机**：`Take`、`Where` 只是把条件编进表达式树，数据库这边什么都没发生，也没有任何「缓存的结果」；真正的翻译与执行发生在 `ToList`（或 `First`、`Count` 等终点操作）那一刻。
+- **代价对照**：`db.Devices.Take(5).ToList()` 生成 `SELECT ... LIMIT 5`，只搬 5 行；`db.Devices.ToList().Take(5)` 生成不带 LIMIT 的全表查询，把整表搬进内存再丢。结果一样，成本差数量级——3 行数据时看不出，十万行时是内存事故。
+
+---
+
 ## 待验证的问题
 
 - [ ] 停掉正在跑的服务再编译，是否每次都能解决 MSB3027？（目前只验证过 1 次）

@@ -1,4 +1,5 @@
 
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore; // 👈 加在这
 
 var builder = WebApplication.CreateBuilder(args);
@@ -68,37 +69,39 @@ app.MapGet("/api/devices", IResult (AlarmDbContext db, int? take) =>
     // Results.Ok 会自动把状态码设为 200，并转成 JSON
     return Results.Ok(devices);
 });
-// ========= 临时安检测试区（测完就删） =========
-Console.WriteLine("--- 开始安检测试 ---");
 
-void TestIP(string? testIp)
+app.MapPost("/api/devices", IResult ([FromBody] DeviceDto newDeviceDto, AlarmDbContext db) =>
 {
     try
     {
-        // 尝试创建对象
-        var d = new Device(99, "测试设备", testIp!);
-        Console.WriteLine($"✅ 通过：{testIp}");
+        // 1. 在这里手动触发安检门！
+        // 如果 DTO 里的 IP 是 "abc"，这行代码会当场抛出 ArgumentException
+        // 因为我们在 try 里面，这次它绝对跑不掉！
+        var validDevice = new Device(newDeviceDto.Id, newDeviceDto.Name, newDeviceDto.IpAddress);
+
+        // 2. 安检通过，存入数据库
+        db.Devices.Add(validDevice);
+        db.SaveChanges();
+
+        return Results.Created($"/api/devices/{validDevice.Id}", validDevice);
     }
-    catch (Exception ex)
+    catch (ArgumentException ex)
+     //catch (Exception ex)
     {
-        // 捕获异常，打印出红色的错误信息
-        Console.WriteLine($"❌ 拦截：{ex.Message}");
+        // 3. 完美拦截，返回 400！
+        return Results.BadRequest(new { error = ex.Message });
     }
-}
+});
 
-// 1 条合法，5 条非法（死里测）
-TestIP("192.168.1.103"); // 合法
-TestIP("");              // 空串
-TestIP(null);            // null
-TestIP("192.168.1");     // 段数不够
-TestIP("256.1.1.1");     // 越界
-TestIP("192.168.1.10O"); // 字母 O 伪装
-
-Console.WriteLine("--- 测试结束 ---");
-// ==============================================
 
 app.Run();
-
+// 这个类专门用来接收前端发来的 JSON，没有任何限制
+public class DeviceDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; }
+    public string IpAddress { get; set; }
+}
 
 public class Device
 {

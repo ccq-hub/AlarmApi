@@ -3,4 +3,6 @@
 GET {{AlarmApi_HostAddress}}/weatherforecast/
 Accept: application/json
 
+POST http://localhost:5131/api/devices
+
 ###
