@@ -119,6 +119,36 @@
 
 ---
 
+## 012　POST 的入参契约（DTO 的四条硬规矩）
+
+**背景**：11-28 第一版 DTO 让 `Id` 也进了 DTO，等于把主键交给前端；同时 `Name` 没有非空约束、`201 Created` 给了个点进去是 404 的 Location。四条一起定下来。
+
+### 012-A　DTO 里不许有 `Id`
+
+- **决策**：`DeviceDto` 只有 `Name`、`IpAddress` 两个字段。
+- **理由**：`Id` 是数据库维护的内部状态，客户端说了不算。DTO 带 `Id` 等于允许前端指定主键：传一个已存在的 id 就撞 UNIQUE，抛 `DbUpdateException`，业务层那个 `catch (ArgumentException)` 接不住，直接 500。
+- **落地**：`new Device(0, dto.Name, dto.IpAddress)`。EF 对自增主键有约定——**0 表示"尚未分配"**，`SaveChanges()` 之后 `validDevice.Id` 会被回填成真实值。
+
+### 012-B　DTO 的字符串属性必须有默认值
+
+- **决策**：`public string Name { get; set; } = string.Empty;`，`IpAddress` 同理。
+- **理由**：`Nullable` 已开启，可空引用类型要求非空属性在构造时就有值，否则报 `CS8618`。给默认值不是"为了消警告"，是让"前端没传字段"这种情况落成一个**明确空串**，而不是一个不确定的 null 一路往下传。
+- **配套**：真正的非空判断在 `Device` 构造函数里（`IsNullOrWhiteSpace`），DTO 只负责"接住"，不负责"验收"。
+
+### 012-C　`201 Created` 的 Location 必须真能打开
+
+- **决策**：既然 POST 返回 `Results.Created($"/api/devices/{id}", ...)`，就必须同时存在 `GET /api/devices/{id}`。
+- **理由**：Location 是给客户端的**承诺**："新建的东西在这"。没有对应接口，这个头就是空头支票，前端照着跳就是 404。
+- **不要为了省事把 `Created` 换成 `Ok`**：那是在删掉一个正确的 REST 语义去迁就一个没写的接口。正确方向是补接口，不是降标准。
+
+### 012-D　Minimal API 不用 `[FromBody]`
+
+- **决策**：参数直接写 `DeviceDto dto`，不加 `[FromBody]`，也不 `using Microsoft.AspNetCore.Mvc;`。
+- **理由**：Minimal API 的绑定规则是"复杂类型默认从 Body 取，简单类型默认从路由/查询串取"。`DeviceDto` 是类，框架自己知道去 JSON 里找；`[FromBody]` 是 MVC 时代 Controller 的写法，搬过来只是噪音。
+- **留下的口子**：`SaveChanges()` 抛的 `DbUpdateException` 目前仍然漏成 500，本地 try-catch 只接 `ArgumentException`。**这一条刻意不修**，交给 W2 的全局异常中间件统一兜底——每个接口各写一遍 try-catch 是把错误处理散成二十份。
+
+---
+
 ## 待验证的问题
 
 - [ ] 停掉正在跑的服务再编译，是否每次都能解决 MSB3027？（目前只验证过 1 次）
