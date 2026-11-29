@@ -115,11 +115,14 @@ public class Device
         var parts = ipAddress.Split('.');
         if (parts.Length != 4) throw new ArgumentException($"IP 格式不合法：{ipAddress}（必须是4段）");
         
-        // 3. 防伪装和越界
+        // 3. 字符集、前导零、越界
         foreach (var part in parts)
-        {
+        {    
             if (part.Length == 0 || part.Length > 3 || !part.All(char.IsAsciiDigit))
                 throw new ArgumentException($"IP 格式不合法：{ipAddress}（包含非法字符）");
+            
+            if (part.Length > 1 && part.StartsWith('0'))
+                throw new ArgumentException($"IP 格式不合法：{ipAddress}（不允许包含前导零）");
             
             int num = int.Parse(part);
             if (num < 0 || num > 255) throw new ArgumentException($"IP 格式不合法：{ipAddress}（数字越界）");

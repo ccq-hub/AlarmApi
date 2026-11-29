@@ -1,8 +1,68 @@
-@AlarmApi_HostAddress = http://localhost:5131
+@HostAddress = http://localhost:5131
 
-GET {{AlarmApi_HostAddress}}/weatherforecast/
+### 1. GET 查前5条
+GET {{HostAddress}}/api/devices?take=5
 Accept: application/json
 
-POST http://localhost:5131/api/devices
+### 2. GET 查 0 条（测 400）
+GET {{HostAddress}}/api/devices?take=0
+Accept: application/json
 
-###
+### 3. GET 查 999 条（测 404，因为总共有没那么多）
+GET {{HostAddress}}/api/devices/999
+Accept: application/json
+
+### 4. POST 传非法 IP（测 400）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "bad ip device",
+  "ipAddress": "192.168.a.1"
+
+}
+
+### 5. POST 传三段 IP（测 400）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "bad ip device 2",
+  "ipAddress": "192.168.1"
+}
+
+### 5. POST `192.168.001.1`（前导零）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "zero test",
+  "ipAddress": "192.168.001.1"
+}
+
+### 6. POST `192.168.1.1`（前导零修正）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "zero test",
+  "ipAddress": "192.168.1.1"
+}
+
+### 7. POST 192.168.1.300（超范围）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "zero test",
+  "ipAddress": "192.168.1.300"
+}
+
+### 8. POST "192.168.1.211"（中文用例）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "中文用例",
+  "ipAddress": "192.168.1.211"
+}
