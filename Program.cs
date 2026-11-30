@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,6 +13,7 @@ var app = builder.Build();
 // 📌 2. 启动前初始化：因为这是全局启动，没 HTTP 请求，必须手动 CreateScope 拿实例
 using (var scope = app.Services.CreateScope())
 {
+    //单独开一个临时作用域（包间），向系统强制索要一个已经注册好的服务实例
     var dbContext = scope.ServiceProvider.GetRequiredService<AlarmDbContext>();
     
     // 📌 EnsureCreated：数据库不存在就建库建表（注意：不推荐用于生产环境，只用于开发）
@@ -59,6 +61,12 @@ app.MapGet("/api/devices/{id}", IResult (int id, AlarmDbContext db) =>
 // 📌 6. POST 新增：DTO 接收防爆炸 + 手动安检 + 主键交由数据库生成
 app.MapPost("/api/devices", IResult (DeviceDto newDeviceDto, AlarmDbContext db) =>
 {
+     // IP 有没有被占用？如果占用了，直接返回 409 Conflict（冲突）
+     if (db.Devices.Any(d => d.IpAddress == newDeviceDto.IpAddress))
+    {
+        return Results.Conflict(new { error = "这个 IP 已经被占用了，请换一个！(接口层拦截)" }); 
+    }
+
     try
     {
         // 📌 神级防线：这里传 0 代表主键由数据库自增分配，不由前端决定
@@ -74,6 +82,11 @@ app.MapPost("/api/devices", IResult (DeviceDto newDeviceDto, AlarmDbContext db) 
     catch (ArgumentException ex) // 📌 精准捕获：只抓业务参数异常，不抓数据库底层异常
     {
         return Results.BadRequest(new { error = ex.Message }); // 拦截为 400，防止变 500
+    }
+    // 如果刚好有两个人同时发请求，第一层没拦住，数据库的唯一索引会拦下第二个.精准捕获：必须是 SQLite 的唯一约束冲突（错误码19）
+    catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 })
+    {
+        return Results.Conflict(new { error = "这个 IP 已经被占用了！(数据库层拦截)" });
     }
 });
 
