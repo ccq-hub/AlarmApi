@@ -66,3 +66,12 @@ Content-Type: application/json
   "name": "中文用例",
   "ipAddress": "192.168.1.211"
 }
+
+### 9. POST "192.168.1.211"（重复 ip Post）
+POST {{HostAddress}}/api/devices
+Content-Type: application/json
+
+{
+  "name": "中文用例",
+  "ipAddress": "192.168.1.211"
+}
