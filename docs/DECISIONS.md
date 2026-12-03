@@ -44,7 +44,7 @@
 
 - **现象**：`/api/devices?take=0` 返回 `[]`，`?take=-1` 也是 `[]`；前端分不清"库里没有设备"和"参数传错了"。
 - **原因**：重构时把 lambda 里的 `take.HasValue && take.Value > 0` 搬丢，`Take(0)` 静默返回空序列、不抛异常；设计阶段也没写下 0 的含义。
-- **结论**：定为 `take <= 0` 判非法，由处理函数返回 400（方法内 `throw` 只会变成 500）。边界值的含义必须落在文档里，否则下一个改代码的人只能靠猜。
+- **结论**：定为 `take <= 0` 判非法。当前由 Service 抛 `BadRequestException`，全局中间件翻成 400；不是“方法一 throw 就自动变 400”，状态码由中间件显式决定。边界值的含义必须落在文档里，否则下一个改代码的人只能靠猜。
 
 ## 008　Device 出生即合法：构造唯一入口 + 只读 + IP 校验
 
@@ -88,11 +88,11 @@
 
 ---
 
-## 011　告警领域的三条待定（先登记，W3 再答）
+## 011　告警领域的三条待定（等规则功能启动时再答）
 
-**状态：未决。** 定为 W3（DTO 与统一返回落地之后）逐条填，填完把「状态」改成「已定」并补上理由。
+**状态：未决，暂缓。** 当前先做告警查询与分页，不在同一任务里实现阈值、合并、恢复状态机。
 
-**为什么现在不答**：这三条决定表结构（要不要状态字段、计数字段、时间窗字段），表结构决定接口长什么样。现在 POST 还是 Entity 直收、DTO 未落地，此时设计状态机，改表时得全推翻。顺序是死的：**先过门槛（DTO / 统一返回 / 异常不裸奔），再谈领域规则。**
+**为什么现在不答**：这三条决定表结构（要不要状态字段、计数字段、时间窗字段），也会引入新的写入与状态流转。查询接口不需要先替它们猜答案；等开始设计告警产生与恢复规则时再逐条填，填完把「状态」改成「已定」并补上理由。
 
 **背景约束（先记住，别再论证）**：「能查、能写、能校验」是 CRUD 最低线，只算门槛，不算验收。验收藏在 `docs/CAREER.md` 决策二的「两层」。
 
@@ -126,7 +126,7 @@
 ### 012-A　DTO 里不许有 `Id`
 
 - **决策**：`DeviceDto` 只有 `Name`、`IpAddress` 两个字段。
-- **理由**：`Id` 是数据库维护的内部状态，客户端说了不算。DTO 带 `Id` 等于允许前端指定主键：传一个已存在的 id 就撞 UNIQUE，抛 `DbUpdateException`，业务层那个 `catch (ArgumentException)` 接不住，直接 500。
+- **理由**：`Id` 是数据库维护的内部状态，客户端说了不算。DTO 带 `Id` 等于允许前端指定主键：传一个已存在的 id 就撞 UNIQUE，抛 `DbUpdateException`；早期处理函数只 catch `ArgumentException`，因此接不住并返回 500。
 - **落地**：`new Device(0, dto.Name, dto.IpAddress)`。EF 对自增主键有约定——**0 表示"尚未分配"**，`SaveChanges()` 之后 `validDevice.Id` 会被回填成真实值。
 
 ### 012-B　DTO 的字符串属性必须有默认值
@@ -137,21 +137,21 @@
 
 ### 012-C　`201 Created` 的 Location 必须真能打开
 
-- **决策**：既然 POST 返回 `Results.Created($"/api/devices/{id}", ...)`，就必须同时存在 `GET /api/devices/{id}`。
-- **理由**：Location 是给客户端的**承诺**："新建的东西在这"。没有对应接口，这个头就是空头支票，前端照着跳就是 404。
+- **决策**：POST 成功用 `CreatedAtAction`，由路由系统生成指向 `GET /api/devices/{id}` 的 Location。
+- **理由**：Location 是给客户端的**承诺**："新建的东西在这"。没有对应接口，这个头就是空头支票；手抄 URL 又会在路由改动后悄悄过期。
 - **不要为了省事把 `Created` 换成 `Ok`**：那是在删掉一个正确的 REST 语义去迁就一个没写的接口。正确方向是补接口，不是降标准。
 
-### 012-D　Minimal API 不用 `[FromBody]`
+### 012-D　复杂 DTO 默认从 Body 绑定
 
-- **决策**：参数直接写 `DeviceDto dto`，不加 `[FromBody]`，也不 `using Microsoft.AspNetCore.Mvc;`。
-- **理由**：Minimal API 的绑定规则是"复杂类型默认从 Body 取，简单类型默认从路由/查询串取"。`DeviceDto` 是类，框架自己知道去 JSON 里找；`[FromBody]` 是 MVC 时代 Controller 的写法，搬过来只是噪音。
-- **留下的口子**：`SaveChanges()` 抛的 `DbUpdateException` 目前仍然漏成 500，本地 try-catch 只接 `ArgumentException`。**这一条刻意不修**，交给 W2 的全局异常中间件统一兜底——每个接口各写一遍 try-catch 是把错误处理散成二十份。
+- **决策**：`DeviceDto dto` 不额外加 `[FromBody]`。
+- **理由**：Minimal API 与带 `[ApiController]` 的 Controller 都能按规则从 Body 绑定复杂类型。当前项目已改用 Controller，这条不是“Controller 永远不需要特性”，而是这个场景写了也不改变行为。
+- **后续变化**：早期 `SaveChanges()` 漏成 500 的问题已由全局异常中间件统一接管；Controller 不再保留重复 try-catch。
 
 ---
 
 ## 013　IP 的前导零：拒绝，不做规范化
 
-**决策**：任何一段长度大于 1 且以 `0` 开头，直接 `ArgumentException`，不入库。不采用“解析成数字后存规范写法”的方案。
+**决策**：任何一段长度大于 1 且以 `0` 开头，直接抛 `BadRequestException`，不入库。不采用“解析成数字后存规范写法”的方案。
 
 **理由**：
 
@@ -165,22 +165,18 @@
 
 ---
 
-## 014　同一设备不能注册两次：唯一索引兜底，接口层给话
+## 014　同一 IP 不能注册两次：唯一索引兜底，接口层给话
 
-**现象**：库里 id 4 与 id 5 是同名同 IP 的两条 `zero test / 192.168.1.1`。POST 两次就多一台设备，系统不报错，台账从此失真。
+**现象**：早期库里出现过同名同 IP 的两条 Device，POST 重复数据也不报错，台账因此失真。
 
-**决策**：两层都做，不是二选一。
+**决策**：约束目标是 **IP 唯一**，不是 Name + IP 复合唯一。两层都做：
 
-- **数据库层**：给 `Devices(Name, IpAddress)` 建复合唯一索引。这是底线——任何入口（接口、脚本、手写 SQL、以后的管理后台）只要违反就必须失败。
-- **接口层**：POST 之前查一次重，命中就返回 409 Conflict，响应体说清“哪台设备已存在”。这一层只负责把错误翻译成人话，不承担正确性。
+- **数据库层**：`Devices.IpAddress` 单列唯一索引。任何入口违反约束都必须失败。
+- **接口层**：POST 前用 `Any` 查重，命中抛 `DuplicateIpException`；若并发写入绕过这次检查，Service 捕获 SQLite 唯一约束错误（19），仍翻成同一个业务异常，中间件返回 409。
 
-**理由**：
+**落地（2026-12-02 至 12-03 已验收）**：重复数据已清理，唯一索引已在库中；两条 409 分支分别带“接口层拦截 / 数据库唯一索引拦截”文案，并用过注释法证明数据库分支确实执行过。证据在 `docs/evidence/05-分层与异常/`。
 
-1. 只在接口层查重，等于把完整性交给调用路径；绕过接口的写入照样能造出重复。
-2. 只在数据库加索引，用户看到的是 `DbUpdateException` 抛出来的 500，没人知道错在哪；必须有一层把它翻成 409。
-3. 顺序不能反：先有索引，再谈友好提示。反过来就是给一个守不住的规则写漂亮的说明。
-
-**待办（W2）**：加索引需要一次迁移；现有库还有重复数据（id 4/5），迁移会失败，先清重再建索引。这也是“数据要先修”的又一例。
+**为什么不是复合唯一索引**：`Name + IpAddress` 只禁止“名字和 IP 都相同”的组合，仍允许同一 IP 配另一个名字，挡不住真正的重复设备。约束字段必须由业务身份决定，不能因为表里有两个字段就一起加进去。
 
 ---
 
@@ -205,13 +201,13 @@
 
 ## 016　分层定型：两层 + 异常只在一处翻译
 
-**决策**：只拆 Controller / Service 两层，不建 Repository。异常分工写死为——**Service 负责“发现问题”，Controller 负责“翻译成状态码”**；Service 里允许 catch 数据库异常，但绝不允许出现 `Results.*` 或任何 HTTP 类型。
+**决策**：只拆 Controller / Service 两层，不建 Repository。异常分工为——**Service 与实体负责“发现问题并给出业务类型”，全局中间件负责“翻译成状态码与统一返回体”，Controller 不重复兜底**；Service 里允许 catch 数据库异常，但绝不允许出现 `Results.*` 或任何 HTTP 类型。
 
 **理由**：
 
 1. **Repository 在 EF Core 上是重复分母。** `DbContext` 本身就同时是 Repository 与 UnitOfWork，硬拆出来 Service 全是转手，Repository 全是 `db.Devices`，三层变三个转发。什么时候加：出现“同一份查询三处用”或要换数据源。
-2. **翻译必须在 Controller，而不是 Service。** Service 一旦返回 `Results.Conflict(...)`，它就绑死了 `Microsoft.AspNetCore.Http`，桌面端 / 定时任务复用这个 Service 时拿不到 HTTP 类型，编译都过不去。判据：`grep "Microsoft.AspNetCore" Services/` 应为空。
-3. **但“Service 里不许 try-catch”是错的。** 数据库唯一索引冲突（`SqliteErrorCode 19`）只有 Service 认识；让它冒到 Controller，等于 Controller 要 `using Microsoft.Data.Sqlite`——那是反向越界，比前者更糟。正确做法是 Service catch 后**换成自家业务异常**（`DuplicateIpException`），Controller 只认业务异常。
+2. **HTTP 翻译不能放在 Service。** Service 一旦返回 `Results.Conflict(...)`，它就绑死了 `Microsoft.AspNetCore.Http`，桌面端 / 定时任务复用这个 Service 时也会被拖进 Web 依赖。现在翻译集中在全局中间件，Controller 只处理正常流程。判据：`grep "Microsoft.AspNetCore" Services/` 应为空。
+3. **但“Service 里不许 try-catch”是错的。** 数据库唯一索引冲突（`SqliteErrorCode 19`）只有 Service 认识；让它冒到 Controller 或中间件，等于外层要 `using Microsoft.Data.Sqlite`——那是反向越界。正确做法是 Service catch 后**换成自家业务异常**（`DuplicateIpException`），中间件只认业务异常。
 4. **同一句话必须分清来源。** 两层都返回 409，若文案一样，就永远证不出第二条分支存在。文案里带层名（`接口层拦截` / `数据库唯一索引拦截`）是这条决策的验收方式。
 
 **验收（三条同时满足才叫分层成立，2026-12-03 三条全部达成）**：
@@ -220,6 +216,21 @@
 - Service 里不出现 `using Microsoft.AspNetCore.*`（12-03 达成：`HttpResults` 已删）。
 
 **遗留**：`[Route("api/[controller]")]` 曾生成 `/api/Devices`，`Location` 头随之为大写；12-03 已改为显式 `[Route("api/devices")]`，`Location` 回到小写。`AlarmDbContext` 仍在全局命名空间，未纳入本次搬迁。
+
+---
+
+## 017　统一返回体与异常责任：外壳、状态码、异常类型各管一件事
+
+**决策**：
+
+1. 成功 `code=0`；失败时 `code` 与 HTTP 状态码同值。`code` 是给前端统一解析的业务字段，**不能替代真实 HTTP 状态码**。
+2. `ApiResult<T>` 只是普通数据类。`return Ok(ApiResult.Fail(..., 404))` 发出去的仍是 HTTP 200；必须用 `NotFound(...)`、`BadRequest(...)` 或中间件显式设置 `Response.StatusCode`。
+3. 异常类型按责任归属命名：`BadRequestException` 表示调用方输入问题，`DuplicateIpException` 表示业务冲突；未知的 `ArgumentException` 不再一概翻成 400，避免把框架或自身 bug 伪装成用户错误。
+4. 路由没匹配产生的空 404，与业务查不到资源的统一 JSON 404，当前允许不同；前者还没进入设备接口，不能假装它们经过同一条代码路径。
+
+**踩过的反例**：中间件删掉 `ArgumentException => 400` 后，实体构造函数里五处旧 `throw` 没同步改，坏 IP 从 400 变成 500。教训不是“以后别删映射”，而是**异常映射与所有抛出点必须作为一组改动验收**。
+
+**当前边界**：`/api/health` 不套业务外壳；告警查询沿用同一套 `ApiResult<T>` 与异常分工，不另发明第二套返回结构。
 
 ---
 

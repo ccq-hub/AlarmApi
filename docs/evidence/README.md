@@ -60,7 +60,7 @@
 | `05-分层与异常/2026-12-02_404状态码_DevTools确认.png` | DevTools 控制台确认状态码为 404，反证页面显示的 JSON 不是 200 带 error |
 | `05-分层与异常/2026-12-03_分页_ORDER_BY_LIMIT.png` | 统一返回体后 `?take=2`：`code=0/message/data` 三件齐全；终端 SQL 出现 `ORDER BY "d"."Id"` 后接 `LIMIT @__p_0`，10102 警告消失 |
 | `05-分层与异常/2026-12-03_404统一返回体.png` | 404 也套同一外壳：`code=404`，message 是业务话术，data 为 null |
-| `05-分层与异常/2026-12-03_400统一返回体_伴Warning日志.png` | `take=0` 由 Service 抛 ArgumentException，中间件翻成 400，终端同时打出一条 `warn: 业务异常 ArgumentException`——4xx 记 Warning 的口径可见 |
+| `05-分层与异常/2026-12-03_400统一返回体_伴Warning日志.png` | 截图当时的实现：`take=0` 由 Service 抛 `ArgumentException`，中间件翻成 400，并记录 Warning。后续已改为 `BadRequestException`，原因见 DECISIONS 017 |
 | `05-分层与异常/2026-12-03_临时注入throw的现场.png` | 为验证 500 临时注入的 `throw new Exception(...)` 原貌，拍完已删（截图中该行仍存在，仅作现场留证） |
 | `05-分层与异常/2026-12-03_500统一返回体_日志带行号.png` | 500 双证据：`.http` 响应是 `{"code":500,...}` 统一外壳；终端 `fail:` 日志带异常类型、消息与 `DeviceService.cs:line 21` 行号 |
 

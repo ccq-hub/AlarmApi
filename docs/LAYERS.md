@@ -1,115 +1,59 @@
 # 分层笔记（W2）
 
-> 2026-12-02 那天问了一整天的东西，按「会不会」重新排了一遍。
-> 不按时间线，按「你现在能拿它干什么」排。
+> 这份只保留分层中容易再次判断错的内容，不记录当前进度。当前进度看 MAP.md。
 
----
+## 一、已经落地并验过的
 
-## 一、今天真正拿下的
+- **DI**：框架按构造函数递依赖。只看 `AddScoped` 能跑还不够，对象边界要用实例 Id 实测。
+- **为什么不能随手 `new DbContext`**：不是一句“必然漏连接”，而是连接串、释放时机、并发边界都绕开了容器，责任全回到自己手里。
+- **自定义异常**：它表达业务含义与责任归属，不让 Controller 或中间件认识 Sqlite。
+- **`CreatedAtAction`**：Location 由路由系统生成，不手抄 URL；路由变了，它跟着变。
+- **Controller 边界**：`Controllers/` 下没有 `db.`，也没有 Entity Framework 的 using。
+- **Service 边界**：`Services/` 下没有 ASP.NET HTTP 返回类型；数据库异常在 Service 内翻译成业务异常。
 
-下面五条，能不看资料讲出来，就算过。
+## 二、统一返回以后，分工变了
 
-| 概念 | 一句话讲清 | 怎么验 |
-|---|---|---|
-| DI | 你不用 `new`，框架按构造函数要什么就递什么 | 把 `AddScoped` 那行删掉，看它报什么错 |
-| 为什么不能自己 `new DbContext` | 拿不到连接串；而且每次 new 会漏连接 | 纸上推演就够 |
-| 为什么要包自定义异常 | Controller 不该认识 Sqlite；包里存的是「业务含义」 | 看 Controller 的 catch 里有没有 Sqlite 字样 |
-| `CreatedAtAction` | 让框架按路由表生成 Location，不手抄 URL | 把路由前缀改一下，看 Location 跟不跟着变 |
-| 换库的影响面 | 改 `UseSqlite` + 改 Service 里的错误码 | 推演一遍，不用真换 |
+旧笔记里“Controller 负责把异常翻译成状态码”已经过期。
 
----
+现在是：
 
-## 二、三条还没验的
+1. Controller 接参数、调用 Service、返回正常结果。
+2. Service 与实体发现业务问题，抛出具体异常。
+3. 全局中间件把异常统一翻译成 HTTP 状态码和 `ApiResult<T>`。
+4. 4xx 记 Warning；5xx 记 Error 并保留堆栈。
 
-**1.「Controller 里不许出现 `db.`」**
+所以 Controller 里不再重复 try-catch。**少了重复兜底，不代表没有处理，而是处理被集中了。**
 
-这条你今天没验过。在 IDE 里搜 `Controllers/` 目录下的 `db.`，零结果才算成立。
+## 三、两个容易误判的语法点
 
-**2.「换库只改两处」**
+### `[FromBody]` 现在不用写
 
-推演一下：把 `UseSqlite("Data Source=alarm.db")` 想象成 `UseMySql(...)`。
+当前 Controller 有 `[ApiController]`，复杂 DTO 默认从 Body 绑定。写与不写行为一样，就不写。
 
-然后问：`DeviceService` 里的 `SqliteException`、`SqliteErrorCode: 19` 怎么办？
+### `CreatedAtAction` 不是偷看别的方法
 
-那里也要改。所以是两处，不是一处——**这正是分层的账单：数据库方言被关在 Service 里，但没消失。**
+它是在向路由系统要地址。Location 的定义权在路由表，不在手抄字符串里。
 
-**3.「请求流水线」**
+## 四、`Take` 与排序：已修，但还有下一层
 
-今天的日志能看到 `SELECT` / `INSERT`，但看不到 Controller 和 Service 之间的跳转。
+`GetDevices` 已补 `OrderBy(d => d.Id)`，终端 SQL 已出现 `ORDER BY ... LIMIT`，EF 的 10102 警告消失。
 
-这条要等 W5 上 Serilog 之后才真能验。
+但 `OrderBy + Skip/Take` 仍不能保证数据变动时分页不重复、不遗漏。下一步在 50 万条 Alarm 上做 keyset 分页，用“上一页最后一条的 Id”继续查，而不是只背这个结论。
 
----
+## 五、换库的真实账单
 
-## 三、问了三遍的两个卡点
+把 SQLite 换成 MySQL，不只是改 `UseSqlite`。
 
-### 卡点一：`[FromBody]` 到底加不加
+`DeviceService` 里的 `SqliteException`、`SqliteErrorCode: 19` 也是数据库方言，同样需要改。分层是把方言关在一个较小的区域里，不是让方言凭空消失。
 
-**答案：删。**
+## 六、暂时没验透的
 
-- Minimal API 和 Controller，复杂类型都默认从 body 读。
-- 只有「简单类型要从 body 读」才必须写。
+- Scoped / Singleton / Transient：同请求与跨请求分别是什么对象。
+- Singleton DbContext：要用**同时未结束的两个数据库操作**验证风险；顺序发两次请求没报错，不等于安全。
+- 请求内部的完整链路日志：现在能看到 SQL 和异常日志，Controller / Service 的跳转日志等后续可观测性阶段再补。
 
-「正规军」「显式声明意图」都是习惯，不是规则。
+## 七、保留的一条提醒
 
-判断标准一句话：**写和不写，行为一样，就不写。**
+“代码看起来完美”不算证据。警告、日志、异常和真实数据分布，只有跑起来才出现。
 
-那个「自动挡换挡、老司机看仪表盘」的比喻是错的——看仪表盘不改变车，写特性也不改变绑定。
-
-### 卡点二：`CreatedAtAction` 为什么能看别的方法的特性
-
-看着诡异。换个问法就通了：
-
-**Location 头里的地址，定义权在谁手上？**
-
-在路由系统手上。
-
-你手写 `$"/api/devices/{id}"`，等于把路由规则抄了一份进代码。抄的那份**不会自动更新**——路由一改它就过期，而且不报错，客户端点进去 404。
-
-`CreatedAtAction` 做的事是：不抄，直接问路由系统「这个 Action 的地址长什么样」。
-
-所以它不是「偷看别的方法的隐私」，是「向唯一的权威要一份实时地址」。
-
-### 卡点三：你的 `Take` 没有 `OrderBy`
-
-这条你没问，但 EF 自己报了警告：
-
-```
-warn: Microsoft.EntityFrameworkCore.Query[10102]
-The query uses a row limiting operator ('Skip'/'Take') without an 'OrderBy' operator.
-```
-
-不排序的分页，返回哪几条是不确定的。现在数据少，看着稳定。
-
-修法：`OrderBy(d => d.Id)` 放在 `Take` 前面（SQL 里 ORDER BY 也在 LIMIT 前面）。
-
-面试问「分页为什么一定要排序」，这就是标准答案。
-
----
-
-## 四、一条给以后的提醒
-
-今天那个 AI 说你的代码「极其完美」「拿满分」。
-
-**「完美」这个词，以后别信。**
-
-它漏了 `OrderBy` 那条警告，漏了种子数据还在自己发号，也没管 `num < 0` 那个永远不成立的判断。
-
-不是说它坏。是说：**AI 读得懂你的代码，但看不到你的运行时。** 警告、日志、异常，只有你自己跑才出现。
-
-所以「完美」这种话，只能由测试结果说，不能由谁的评价说。
-
----
-
-## 五、下一步
-
-W2 剩两件：
-
-1. `GetDevices` 加 `OrderBy`
-2. 模型从 `Program.cs` 挪到 `Models/`（顺手给 `DeviceDto` 单独一个文件）
-
-然后进 W3：DTO 落地、分页筛选。
-
----
-
-*2026-12-03*
+*2026-12-02 初写；2026-12-04 删除已完成事项与过期分工。*
