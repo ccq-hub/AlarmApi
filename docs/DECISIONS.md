@@ -203,6 +203,26 @@
 
 ---
 
+## 016　分层定型：两层 + 异常只在一处翻译
+
+**决策**：只拆 Controller / Service 两层，不建 Repository。异常分工写死为——**Service 负责“发现问题”，Controller 负责“翻译成状态码”**；Service 里允许 catch 数据库异常，但绝不允许出现 `Results.*` 或任何 HTTP 类型。
+
+**理由**：
+
+1. **Repository 在 EF Core 上是重复分母。** `DbContext` 本身就同时是 Repository 与 UnitOfWork，硬拆出来 Service 全是转手，Repository 全是 `db.Devices`，三层变三个转发。什么时候加：出现“同一份查询三处用”或要换数据源。
+2. **翻译必须在 Controller，而不是 Service。** Service 一旦返回 `Results.Conflict(...)`，它就绑死了 `Microsoft.AspNetCore.Http`，桌面端 / 定时任务复用这个 Service 时拿不到 HTTP 类型，编译都过不去。判据：`grep "Microsoft.AspNetCore" Services/` 应为空。
+3. **但“Service 里不许 try-catch”是错的。** 数据库唯一索引冲突（`SqliteErrorCode 19`）只有 Service 认识；让它冒到 Controller，等于 Controller 要 `using Microsoft.Data.Sqlite`——那是反向越界，比前者更糟。正确做法是 Service catch 后**换成自家业务异常**（`DuplicateIpException`），Controller 只认业务异常。
+4. **同一句话必须分清来源。** 两层都返回 409，若文案一样，就永远证不出第二条分支存在。文案里带层名（`接口层拦截` / `数据库唯一索引拦截`）是这条决策的验收方式。
+
+**验收（三条同时满足才叫分层成立，2026-12-03 三条全部达成）**：
+- `Program.cs` 只剩装配、健康检查、种子，没有任何 `class` 定义（12-03 达成：四个类型已迁入 `Entities/` 与 `Dtos/`）。
+- Controller 里不出现 `using Microsoft.EntityFrameworkCore`（达成）。
+- Service 里不出现 `using Microsoft.AspNetCore.*`（12-03 达成：`HttpResults` 已删）。
+
+**遗留**：`[Route("api/[controller]")]` 曾生成 `/api/Devices`，`Location` 头随之为大写；12-03 已改为显式 `[Route("api/devices")]`，`Location` 回到小写。`AlarmDbContext` 仍在全局命名空间，未纳入本次搬迁。
+
+---
+
 ## 待验证的问题
 
 - [ ] 停掉正在跑的服务再编译，是否每次都能解决 MSB3027？（目前只验证过 1 次）
