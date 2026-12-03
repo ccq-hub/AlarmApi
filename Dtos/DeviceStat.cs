@@ -1,4 +1,4 @@
-namespace AlarmApi.Entities;
+namespace AlarmApi.Dtos;
 // 用于接收 SqlQueryRaw 结果的数据模具
 public class DeviceStat
 {

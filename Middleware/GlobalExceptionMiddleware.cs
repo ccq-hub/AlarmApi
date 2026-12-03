@@ -10,6 +10,7 @@ namespace AlarmApi.Middleware;
 public class GlobalExceptionMiddleware
 {
     private readonly RequestDelegate _next;
+    //日志系统
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
 
     public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
@@ -26,7 +27,7 @@ public class GlobalExceptionMiddleware
         }
         catch (Exception ex)
         {
-            // 响应已经开始写出（例如下载中途失败），头信息已发出去，改不了状态码
+            // 响应(response)已经开始写出（例如下载中途失败），头信息已发出去，改不了状态码
             if (context.Response.HasStarted)
             {
                 _logger.LogError(ex, "响应已开始后发生异常，无法返回统一错误体：{Path}", context.Request.Path);
@@ -43,19 +44,20 @@ public class GlobalExceptionMiddleware
             // 4xx 属于调用方的问题，记 Warning 就够；5xx 是自己的 bug，必须带堆栈
             if (statusCode >= 500)
             {
+                //后端问题，提交post/get and path
                 _logger.LogError(ex, "未处理异常：{Method} {Path}", context.Request.Method, context.Request.Path);
             }
             else
             {
+                //警告 
                 _logger.LogWarning("业务异常 {Type}：{Message}（{Method} {Path}）",
                     ex.GetType().Name, ex.Message, context.Request.Method, context.Request.Path);
             }
-
-            context.Response.Clear();
-            context.Response.StatusCode = statusCode;
+            context.Response.Clear();//防止“半截乱码 + 一段 JSON”
+            context.Response.StatusCode = statusCode;//switch里的statusCode
             context.Response.ContentType = "application/json";
 
-            await context.Response.WriteAsJsonAsync(ApiResult<object>.Fail(message, statusCode));
+            await context.Response.WriteAsJsonAsync(ApiResult<object>.Fail(message, statusCode));//转化JSON 纯文本字符串，写入HTTP 响应
         }
     }
 }
