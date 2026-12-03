@@ -19,7 +19,7 @@ public class DevicesController : ControllerBase
     }
 
     // 1. GET: /api/devices?take=2
-    // take <= 0 由 Service 抛 ArgumentException，交给全局中间件翻成 400，这里不再兜底
+    // take <= 0 由 Service 抛 BadRequestException，交给全局中间件翻成 400，这里不再兜底
     [HttpGet]
     public IActionResult GetDevices(int? take)
     {

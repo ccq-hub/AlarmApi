@@ -38,6 +38,7 @@
 | 11-26 | 启动即抛“不能从根服务提供程序解析 Scoped 服务” | `DbContext` 生命周期是 Scoped，`app.Run()` 之前没有任何请求，也就没有请求作用域 | 用 `app.Services.CreateScope()` 造临时作用域，在作用域里取实例，`using` 保证销毁 |
 | 11-28 | POST 传非法 IP `"abc"`，返回 500，处理函数里的 try-catch 完全没生效 | JSON 反序列化与构造函数调用在进入处理函数之前完成，异常不在自己的 try 范围内 | 用不含校验的 DTO 接住脏数据，在 try 内手动 `new Device(...)` 过安检 |
 | 11-28 | 同一个 `id` POST 两次，第二次 500 | 主键唯一，`SaveChanges()` 抛 `DbUpdateException`；它不是 `ArgumentException`，原 catch 接不住 | POST 用的 DTO 里不要有 `Id` 字段，交给数据库生成 |
+| 12-03 | 中间件把 `ArgumentException => 400` 换成 `BadRequestException => 400` 之后，POST 一个三段 IP 返回 500，而改之前是 400 | 映射删了，但 `Entities/Device.cs` 构造函数里五处 `throw new ArgumentException` 没跟着换，全部掉进 `_ => 500` | 改异常映射前先全仓 grep 一遍 `throw new ArgumentException`；映射和抛出点必须同一批改，漏一处就是一个假 500 |
 | 12-01 | 以为“项目里没有索引”，测出的对比数据全带索引 | EF Core 按外键约定自动建索引；只查了 `PRAGMA index_list('Devices')`，没查 `Alarms` | 造实验环境前，对**被实验的每一张表**查一次 `PRAGMA index_list`，别抽查 |
 | 12-01 | 加了索引和不加索引都是 120ms，加速比 1.0 | 把 `NOT INDEXED` 写进了两组共用的 SQL 字符串，实验组也被强制不走索引 | 实验组与对照组必须是**两份独立语句**，改一处不能影响另一处 |
 | 12-02 | `Take(2)` 能出数据，但终端挂着 `Query[10102]` 警告：row limiting operator 没有 `OrderBy` | 只写了 `Take`，数据库按行序返回任意几条，顺序不确定 | 写分页就必然写 `OrderBy`，否则翻页会重复或漏数据；看到 10102 先补排序再看结果 |

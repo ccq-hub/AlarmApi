@@ -39,7 +39,7 @@ public class DeviceService
     {
         // 📌 业务防线：拦截小于等于 0 的参数，防止变成 500 错误，直接返回 400
         if (take.HasValue && take.Value <= 0)
-            throw new ArgumentException("take 参数不能小于等于 0");
+            throw new BadRequestException("take 参数不能小于等于 0");
         // 📌 核心知识点：AsQueryable 只是拼 SQL 条件，此时并未去查库
         // 先排序再截断：不写 OrderBy 的话，Take 拿到哪几条由执行计划决定，分页会重复或漏数据
         var query = _db.Devices.OrderBy(d => d.Id).AsQueryable();

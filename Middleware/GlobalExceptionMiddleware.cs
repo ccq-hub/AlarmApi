@@ -37,7 +37,7 @@ public class GlobalExceptionMiddleware
             var (statusCode, message) = ex switch
             {
                 DuplicateIpException dup => (409, dup.Message),
-                ArgumentException arg => (400, arg.Message),
+                BadRequestException bad => (400, bad.Message),
                 _ => (500, "服务器内部错误，请联系管理员")
             };
 
