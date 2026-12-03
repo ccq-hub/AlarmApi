@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using AlarmApi.Entities;
 
 public class AlarmDbContext : DbContext
 {

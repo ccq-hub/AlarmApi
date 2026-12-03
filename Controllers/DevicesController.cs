@@ -1,62 +1,51 @@
+using AlarmApi.Common;
+using AlarmApi.Dtos;
+using AlarmApi.Entities;
+using AlarmApi.Exceptions;
 using AlarmApi.Services;
 using Microsoft.AspNetCore.Mvc;
+
 namespace AlarmApi.Controllers;
 
-//controller配置和映射
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/devices")]
 public class DevicesController : ControllerBase
 {
-    private readonly DeviceService _service;
+    private readonly DeviceService _deviceService;
 
-    // 构造函数注入大厨
-    public DevicesController(DeviceService service)
+    public DevicesController(DeviceService deviceService)
     {
-        _service = service;
+        _deviceService = deviceService;
     }
 
     // 1. GET: /api/devices?take=2
+    // take <= 0 由 Service 抛 ArgumentException，交给全局中间件翻成 400，这里不再兜底
     [HttpGet]
     public IActionResult GetDevices(int? take)
     {
-        try
-        {
-            var devices = _service.GetDevices(take);
-            return Ok(devices); //  Results.Ok()
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message }); //  Results.BadRequest()
-        }
+        var devices = _deviceService.GetDevices(take);
+        return Ok(ApiResult<List<Device>>.Success(devices));
     }
+
     // 2. GET: /api/devices/1
-    [HttpGet("{id}")] // 注意这里的花括号，代表它是个路由参数
+    [HttpGet("{id}")]
     public IActionResult GetDeviceById(int id)
     {
-        var device = _service.GetDeviceById(id);
+        var device = _deviceService.GetDeviceById(id);
         if (device == null)
         {
-            return NotFound(new { error = $"找不到 ID 为 {id} 的设备" }); // Results.NotFound()
+            return NotFound(ApiResult<Device>.Fail($"找不到 ID 为 {id} 的设备", 404));
         }
-        return Ok(device);
+        return Ok(ApiResult<Device>.Success(device));
     }
+
     // 3. POST: /api/devices
+    // 业务异常（重复 IP、IP 格式非法）同样由中间件统一翻译
     [HttpPost]
     public IActionResult AddDevice(DeviceDto dto)
     {
-        try
-        {
-            var result = _service.AddDevice(dto);
-            //  Results.Created()，这里用 CreatedAtAction 更高级
-            return CreatedAtAction(nameof(GetDeviceById), new { id = result.Id }, result);
-        }
-        catch (DuplicateIpException ex)
-        {
-            return Conflict(new { error = ex.Message }); // Results.Conflict()，返回 409
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message }); // 返回 400
-        }
+        var result = _deviceService.AddDevice(dto);
+        var response = ApiResult<Device>.Success(result);
+        return CreatedAtAction(nameof(GetDeviceById), new { id = result.Id }, response);
     }
 }
