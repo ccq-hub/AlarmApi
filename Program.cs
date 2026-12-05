@@ -16,9 +16,11 @@ builder.Services.AddDbContext<AlarmDbContext>(options =>
 
 // 注册大厨 (Service)
 builder.Services.AddScoped<DeviceService>();
+builder.Services.AddScoped<AlarmsServices>();
 
 // 注册大堂经理 (Controller)
 builder.Services.AddControllers();
+
 // 注册生成 API 文档的能力 (买画图纸的工具)
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton<SingletonProbe>();
@@ -48,9 +50,30 @@ using (var scope = app.Services.CreateScope())
 
     if (!dbContext.Devices.Any())
     {
-        dbContext.Devices.Add(new Device(1, "大门摄像头", "192.168.1.100"));
-        dbContext.Devices.Add(new Device(2, "烟雾报警器", "192.168.1.101"));
-        dbContext.Devices.Add(new Device(3, "红外传感器", "192.168.1.102"));
+        dbContext.Devices.AddRange
+        (
+        new Device(1, "大门摄像头", "192.168.1.100"),
+        new Device(2, "烟雾报警器", "192.168.1.101"),
+        new Device(3, "红外传感器", "192.168.1.102")
+        );
+
+        dbContext.SaveChanges();
+    }
+    if (!dbContext.Alarms.Any())
+    {
+        dbContext.Alarms.AddRange
+        (
+            new Alarm { DeviceId = 1, Message = "警告：检测到人员徘徊" },
+            new Alarm { DeviceId = 2, Message = "危险：烟雾浓度过高" },
+            new Alarm { DeviceId = 1, Message = "提示：大门未关紧" },
+            new Alarm { DeviceId = 3, Message = "提示：红外传感器被遮挡" },
+            new Alarm { DeviceId = 2, Message = "危险：温度异常升高" },
+            new Alarm { DeviceId = 1, Message = "提示：摄像头画面模糊" },
+            new Alarm { DeviceId = 3, Message = "警告：红外连接断开" },
+            new Alarm { DeviceId = 2, Message = "提示：烟雾浓度恢复正常" },
+            new Alarm { DeviceId = 1, Message = "提示：系统重启完成" },
+            new Alarm { DeviceId = 3, Message = "警告：设备离线" }
+        );
         dbContext.SaveChanges();
     }
 }
