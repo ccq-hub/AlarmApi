@@ -1,3 +1,4 @@
+using AlarmApi.life;
 using AlarmApi.Entities;
 using AlarmApi.Middleware;
 using AlarmApi.Services;
@@ -20,7 +21,9 @@ builder.Services.AddScoped<DeviceService>();
 builder.Services.AddControllers();
 // 注册生成 API 文档的能力 (买画图纸的工具)
 builder.Services.AddOpenApi();
-
+builder.Services.AddSingleton<SingletonProbe>();
+builder.Services.AddScoped<ScopedProbe>();
+builder.Services.AddTransient<TransientProbe>();
 // 开业！封存所有配置
 var app = builder.Build();
 
