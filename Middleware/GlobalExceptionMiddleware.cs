@@ -9,6 +9,9 @@ namespace AlarmApi.Middleware;
 /// </summary>
 public class GlobalExceptionMiddleware
 {
+    // ==========================================
+    // 📌 1. 人事：下一站 + 日志器
+    // ==========================================
     private readonly RequestDelegate _next;//内置委托 
     //日志系统
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
@@ -19,6 +22,10 @@ public class GlobalExceptionMiddleware
         _logger = logger;
     }
 
+    // ==========================================
+    // 📌 2. 管线入口：先钻进去，再在门口等它出来
+    // ==========================================
+    // try 里的 _next 就是放行；catch 是蹲在门口接漏网的异常
     public async Task InvokeAsync(HttpContext context)
     {
         try

@@ -4,11 +4,17 @@ namespace AlarmApi.Entities;
 // 📌 Entity (数据库实体)：带强校验的保安，内网防护
 public class Device
 {
+    // ==========================================
+    // 📌 1. 属性：私有 set，防外部乱改主键
+    // ==========================================
     public int Id { get; private set; } // 📌 私有 set：防外部乱改主键
     public string Name { get; private set; }
     public string IpAddress { get; private set; }
 
     // 📌 给 EF Core 留的暗门：它从数据库读数据时，需要无参构造捏空壳
+    // ==========================================
+    // 📌 2. EF 暗门：读库时用无参构造捏空壳
+    // ==========================================
     private Device()
     {
         Name = string.Empty;
@@ -16,6 +22,10 @@ public class Device
     }
 
     // 📌 给程序员用的光明正大的门：强制走安检
+    // ==========================================
+    // 📌 3. 安检门：五道校验，不合格就抛，对象都造不出来
+    // ==========================================
+    // 1防空 2防段数 3字符集 4前导零 5越界
     public Device(int id, string name, string ipAddress)
     {
         // 1. 防空

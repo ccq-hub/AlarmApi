@@ -5,11 +5,17 @@ namespace AlarmApi.Services;
 
 public class DeviceService
 {
+    // ==========================================
+    // 📌 1. 人事：数据库上下文由容器递进来
+    // ==========================================
     private readonly AlarmDbContext _db;
     public DeviceService(AlarmDbContext db)
     {
         _db = db;
     }
+    // ==========================================
+    // 📌 2. 新增：两道查重，先接口层后数据库层
+    // ==========================================
     //post http
     public Device AddDevice(DeviceDto dto)
     {
@@ -34,6 +40,9 @@ public class DeviceService
             throw new DuplicateIpException(dto.IpAddress, "数据库唯一索引拦截");
         }
     }
+    // ==========================================
+    // 📌 3. 列表：校验 → 排序 → 截断
+    // ==========================================
     //get take
     public List<Device> GetDevices(int? take)
     {
@@ -48,6 +57,9 @@ public class DeviceService
         // 📌 扣动扳机：ToList() 才会真正生成 SQL 并发给数据库执行
         return query.ToList();
     }
+    // ==========================================
+    // 📌 4. 详情：查不到返回 null，由 Controller 决定 404
+    // ==========================================
     //get id，允许null
     public Device? GetDeviceById(int id)
     {

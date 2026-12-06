@@ -11,6 +11,9 @@ namespace AlarmApi.Controllers;
 [Route("api/devices")]
 public class DevicesController : ControllerBase
 {
+    // ==========================================
+    // 📌 1. 人事：Service 由容器递过来
+    // ==========================================
     private readonly DeviceService _deviceService;
 
     public DevicesController(DeviceService deviceService)
@@ -20,6 +23,9 @@ public class DevicesController : ControllerBase
 
     // 1. GET: /api/devices?take=2
     // take <= 0 由 Service 抛 BadRequestException，交给全局中间件翻成 400，这里不再兜底
+    // ==========================================
+    // 📌 2. 接口1：设备列表 GET /api/devices?take=5
+    // ==========================================
     [HttpGet]
     public IActionResult GetDevices(int? take)
     {
@@ -28,6 +34,9 @@ public class DevicesController : ControllerBase
     }
 
     // 2. GET: /api/devices/1
+    // ==========================================
+    // 📌 3. 接口2：按 ID 查一台 GET /api/devices/1
+    // ==========================================
     [HttpGet("{id}")]
     public IActionResult GetDeviceById(int id)
     {
@@ -41,6 +50,10 @@ public class DevicesController : ControllerBase
 
     // 3. POST: /api/devices
     // 业务异常（重复 IP、IP 格式非法）同样由中间件统一翻译
+    // ==========================================
+    // 📌 4. 接口3：新增设备 POST /api/devices
+    // ==========================================
+    // 成功返回 201，Location 由路由系统生成，不手抄 URL
     [HttpPost]
     public IActionResult AddDevice(DeviceDto dto)
     {

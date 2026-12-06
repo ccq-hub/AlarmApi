@@ -6,10 +6,16 @@ namespace AlarmApi.Common;
 /// </summary>
 public class ApiResult<T>
 {
+    // ==========================================
+    // 📌 1. 外壳：code / message / data 三件套
+    // ==========================================
     public int Code { get; set; }
     public string Message { get; set; } = string.Empty;
     public T? Data { get; set; }
 
+    // ==========================================
+    // 📌 2. 工厂方法：成功 code 固定 0，失败 code 与 HTTP 状态码同值
+    // ==========================================
     public static ApiResult<T> Success(T data, string msg = "操作成功")
         => new ApiResult<T> { Code = 0, Message = msg, Data = data };
 

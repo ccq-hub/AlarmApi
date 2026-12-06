@@ -11,6 +11,9 @@ public class AlarmsServices
     {
         _db = db;
     }
+    // ==========================================
+    // 📌 1. 入口：三个参数，不合格就抛，交给中间件翻 400
+    // ==========================================
     //keyset pagination
     public PagedResult<AlarmDto> GetAlarms(int? deviceId, int? take, int? beforeId = null)
     {
@@ -23,6 +26,10 @@ public class AlarmsServices
         if (take.HasValue && take.Value > 100)
             throw new BadRequestException("take 参数不能超过 100");
 
+        // ==========================================
+        // 📌 2. 查库：先排序再过滤（只是拼 SQL，还没执行）
+        // ==========================================
+        // 排序写在最前面一次，后面的 Where 都继承这个顺序
         var query = _db.Alarms.OrderByDescending(d => d.Id).AsQueryable();
 
         if (deviceId.HasValue)
@@ -33,6 +40,10 @@ public class AlarmsServices
 
         int limit = take ?? 10;
 
+        // ==========================================
+        // 📌 3. 收网：多取一条探 hasMore，投影成 DTO 才真正执行
+        // ==========================================
+        // Take(limit+1) 是为了判断"还有没有下一页"，多出的那条最后删掉
         var list = query.Take(limit + 1)
         .Select(a => new AlarmDto
         {
