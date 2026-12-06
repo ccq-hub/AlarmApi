@@ -17,6 +17,7 @@
 - 数据：4 台 Device；50 万条 Alarm；`Devices.IpAddress` 有唯一索引，`Alarms.DeviceId` 有索引。
 - 已归档：分层、409 两分支、统一返回体、400/404/500 与日志证据在 `docs/evidence/05-分层与异常/`。
 - 最近修复：实体校验从 `ArgumentException` 改为 `BadRequestException`，避免非法 IP 被误翻成 500（commit `261d459`）。
+- 文件级骨架、每个文件属于哪一层、改它会影响谁：看 `ARCH.md`。
 
 ### 当前还欠什么
 
