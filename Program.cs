@@ -32,7 +32,7 @@ var app = builder.Build();
 // ==========================================
 // 📌 2. 开业后的系统接线 (必须在 Build 之后)
 // ==========================================
-if (app.Environment.IsDevelopment()) app.MapOpenApi();
+if (app.Environment.IsDevelopment()) app.MapOpenApi();//JSON地图
 app.UseMiddleware<GlobalExceptionMiddleware>();
 // 开启总台路由，允许请求进入 Controller
 app.MapControllers();
@@ -74,6 +74,7 @@ using (var scope = app.Services.CreateScope())
             new Alarm { DeviceId = 1, Message = "提示：系统重启完成" },
             new Alarm { DeviceId = 3, Message = "警告：设备离线" }
         );
+
         dbContext.SaveChanges();
     }
 }

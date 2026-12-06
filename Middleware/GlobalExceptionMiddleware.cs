@@ -9,7 +9,7 @@ namespace AlarmApi.Middleware;
 /// </summary>
 public class GlobalExceptionMiddleware
 {
-    private readonly RequestDelegate _next;
+    private readonly RequestDelegate _next;//内置委托 
     //日志系统
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
 

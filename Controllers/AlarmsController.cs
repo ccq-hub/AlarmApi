@@ -18,10 +18,10 @@ public class AlarmsController : ControllerBase
     }
 
     [HttpGet]
-    public IActionResult GetAlarms(int? take, int? beforeId = null)
+    public IActionResult GetAlarms(int? deviceId, int? take, int? beforeId = null)
     {
-        var alarms = _services.GetAlarms(take, beforeId);
-        return Ok(ApiResult<List<Alarm>>.Success(alarms));
+        var alarms = _services.GetAlarms(deviceId, take, beforeId);
+        return Ok(ApiResult<PagedResult<AlarmDto>>.Success(alarms));
     }
 
 }
