@@ -43,15 +43,27 @@ public class DeviceService
     // ==========================================
     // 📌 3. 列表：校验 → 排序 → 截断
     // ==========================================
-    //get take
-    public List<Device> GetDevices(int? take)
+    //get take name
+    public List<Device> GetDevices(int? take, string? name)
     {
+        var query = _db.Devices.OrderBy(d => d.Id).AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(name))
+            if (name.Length > 50)
+            {
+                throw new BadRequestException($"输入格式不合法：最多 50 字，实际{name.Length}字");
+            }
+            else
+            {
+                query = query.Where(d => d.Name.Contains(name));
+            }
+
         // 📌 业务防线：拦截小于等于 0 的参数，防止变成 500 错误，直接返回 400
         if (take.HasValue && take.Value <= 0)
             throw new BadRequestException("take 参数不能小于等于 0");
         // 📌 核心知识点：AsQueryable 只是拼 SQL 条件，此时并未去查库
         // 先排序再截断：不写 OrderBy 的话，Take 拿到哪几条由执行计划决定，分页会重复或漏数据
-        var query = _db.Devices.OrderBy(d => d.Id).AsQueryable();
+
         if (take.HasValue)
             query = query.Take(take.Value);
         // 📌 扣动扳机：ToList() 才会真正生成 SQL 并发给数据库执行

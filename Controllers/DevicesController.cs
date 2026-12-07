@@ -1,7 +1,6 @@
 using AlarmApi.Common;
 using AlarmApi.Dtos;
 using AlarmApi.Entities;
-using AlarmApi.Exceptions;
 using AlarmApi.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,15 +20,15 @@ public class DevicesController : ControllerBase
         _deviceService = deviceService;
     }
 
-    // 1. GET: /api/devices?take=2
-    // take <= 0 由 Service 抛 BadRequestException，交给全局中间件翻成 400，这里不再兜底
+    // 1. GET: /api/devices?take=2&name=摄像
+    // take <= 0、name 超过 50 字，都由 Service 抛 BadRequestException，交给全局中间件翻成 400，这里不再兜底
     // ==========================================
-    // 📌 2. 接口1：设备列表 GET /api/devices?take=5
+    // 📌 2. 接口1：设备列表 GET /api/devices?take=5&name=摄像
     // ==========================================
     [HttpGet]
-    public IActionResult GetDevices(int? take)
+    public IActionResult GetDevices(int? take, string? name)
     {
-        var devices = _deviceService.GetDevices(take);
+        var devices = _deviceService.GetDevices(take, name);
         return Ok(ApiResult<List<Device>>.Success(devices));
     }
 
