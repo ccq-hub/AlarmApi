@@ -29,7 +29,7 @@ public class DevicesController : ControllerBase
     public IActionResult GetDevices(int? take, string? name)
     {
         var devices = _deviceService.GetDevices(take, name);
-        return Ok(ApiResult<List<Device>>.Success(devices));
+        return Ok(ApiResult<List<DeviceDto>>.Success(devices));
     }
 
     // 2. GET: /api/devices/1
@@ -42,9 +42,9 @@ public class DevicesController : ControllerBase
         var device = _deviceService.GetDeviceById(id);
         if (device == null)
         {
-            return NotFound(ApiResult<Device>.Fail($"找不到 ID 为 {id} 的设备", 404));
+            return NotFound(ApiResult<DeviceDto>.Fail($"找不到 ID 为 {id} 的设备", 404));
         }
-        return Ok(ApiResult<Device>.Success(device));
+        return Ok(ApiResult<DeviceDto>.Success(device));
     }
 
     // 3. POST: /api/devices
@@ -54,10 +54,10 @@ public class DevicesController : ControllerBase
     // ==========================================
     // 成功返回 201，Location 由路由系统生成，不手抄 URL
     [HttpPost]
-    public IActionResult AddDevice(DeviceDto dto)
+    public IActionResult AddDevice(DeviceCreateDto dto)
     {
         var result = _deviceService.AddDevice(dto);
-        var response = ApiResult<Device>.Success(result);
+        var response = ApiResult<DeviceDto>.Success(result);
         return CreatedAtAction(nameof(GetDeviceById), new { id = result.Id }, response);
     }
 }

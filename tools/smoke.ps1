@@ -1,13 +1,3 @@
-# tools/smoke.ps1 —— AlarmApi 冒烟测试
-# 用法：
-#   1) 另开一个窗口起服务：dotnet run
-#   2) 在本目录执行：pwsh -File tools\smoke.ps1
-# 设计说明：
-#   - 全部用 Invoke-WebRequest + -SkipHttpErrorCheck，这样 4xx 不会抛异常，
-#     能拿到真正的状态码去断言（Invoke-RestMethod 返回的是反序列化后的 body，
-#     没有 .StatusCode 属性，用它断言状态码是拿不到的）。
-#   - 任何一条不过，脚本最后退出码不为 0，方便以后接 CI。
-
 param(
     [string]$BaseUrl = "http://localhost:5131"
 )
@@ -16,11 +6,7 @@ $script:failed = 0
 $script:passed = 0
 
 function Test-Status {
-    param(
-        [string]$Name,
-        [string]$Url,
-        [int]$Expected
-    )
+    param([string]$Name, [string]$Url, [int]$Expected)
     try {
         $res = Invoke-WebRequest -Uri $Url -SkipHttpErrorCheck -TimeoutSec 10
     }
@@ -42,11 +28,7 @@ function Test-Status {
 }
 
 function Test-Truth {
-    param(
-        [string]$Name,
-        [bool]$Condition,
-        [string]$Detail = ""
-    )
+    param([string]$Name, [bool]$Condition, [string]$Detail = "")
     if ($Condition) {
         Write-Host "  PASS  $Name  $Detail" -ForegroundColor Green
         $script:passed++
@@ -106,6 +88,44 @@ else {
     Test-Truth -Name "第二页首条 id 小于第一页末条" -Condition ($page2.data.items[0].id -lt $lastId) -Detail "page1 末=$lastId, page2 首=$($page2.data.items[0].id)"
     Test-Truth -Name "两页 id 无交集" -Condition ($dup.Count -eq 0) -Detail "重复=$($dup.Count) 条"
 }
+Write-Host ""
+
+# ---------- 5. POST 新增与详情回查 ----------
+# 📌 预测（第三次牢记）：
+# 1. POST 状态码为 201。
+# 2. POST 返回的 JSON 中，data.id 应大于 0。
+# 3. 拿着返回的 id 进行 GET 请求，状态码为 200，且 name 和刚传的一致。
+Write-Host "[5] POST 新增与详情回查"
+$randomSuffix = Get-Random -Minimum 1 -Maximum 254
+$testIp = "10.0.0.$randomSuffix"
+
+$body = @{
+    name = "监听器具"
+    ipAddress = $testIp
+} | ConvertTo-Json
+
+$resPost = Invoke-WebRequest -Uri "$BaseUrl/api/devices" -Method Post -ContentType "application/json" -Body $body -SkipHttpErrorCheck
+
+# 断言 1：POST 状态码 201
+if ($resPost.StatusCode -eq 201) {
+    Write-Host "  PASS  POST 测试：状态码 201" -ForegroundColor Green
+    $script:passed++
+} else {
+    Write-Host "  FAIL  POST 测试：状态码不对，实际是 $($resPost.StatusCode)" -ForegroundColor Red
+    $script:failed++
+}
+
+$jsonData = $resPost.Content | ConvertFrom-Json
+$newId = $jsonData.data.id
+
+# 断言 2：直接挂在 POST 返回的 data.id 上（导师要求的补全）
+Test-Truth -Name "POST 返回的 data.id 大于 0" -Condition ($null -ne $newId -and $newId -gt 0) -Detail "id=$newId"
+
+# 断言 3 & 4：GET 查详情
+$resid = Invoke-RestMethod -Uri "$BaseUrl/api/devices/$newId" -Method Get -SkipHttpErrorCheck
+Test-Truth -Name "GET 查详情：名字正确" -Condition ($resid.data.name -eq "监听器具") -Detail "name=$($resid.data.name)"
+Test-Truth -Name "GET 查详情：ID 大于 0" -Condition ($resid.data.id -gt 0) -Detail "id=$($resid.data.id)"
+
 Write-Host ""
 
 # ---------- 汇总 ----------

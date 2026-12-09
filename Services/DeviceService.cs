@@ -17,7 +17,7 @@ public class DeviceService
     // 📌 2. 新增：两道查重，先接口层后数据库层
     // ==========================================
     //post http
-    public Device AddDevice(DeviceDto dto)
+    public DeviceDto AddDevice(DeviceCreateDto dto)
     {
         // 普通409
         if (_db.Devices.Any(d => d.IpAddress == dto.IpAddress))
@@ -30,7 +30,8 @@ public class DeviceService
             var validDevice = new Device(0, dto.Name, dto.IpAddress);
             _db.Devices.Add(validDevice);
             _db.SaveChanges();
-            return validDevice;
+            var query = new DeviceDto { Id = validDevice.Id, Name = validDevice.Name, IpAddress = validDevice.IpAddress };
+            return query;
         }
         //同时请求时SQLite 的唯一约束冲突（错误码19）
         catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
@@ -44,9 +45,11 @@ public class DeviceService
     // 📌 3. 列表：校验 → 排序 → 截断
     // ==========================================
     //get take name
-    public List<Device> GetDevices(int? take, string? name)
+    public List<DeviceDto> GetDevices(int? take, string? name)
     {
-        var query = _db.Devices.OrderBy(d => d.Id).AsQueryable();
+        var query = _db.Devices
+        .OrderBy(d => d.Id)
+        .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(name))
             if (name.Length > 50)
@@ -67,15 +70,26 @@ public class DeviceService
         if (take.HasValue)
             query = query.Take(take.Value);
         // 📌 扣动扳机：ToList() 才会真正生成 SQL 并发给数据库执行
-        return query.ToList();
+        return query.Select(a => new DeviceDto
+        {
+            Id = a.Id,
+            Name = a.Name,
+            IpAddress = a.IpAddress
+        }).ToList();
     }
     // ==========================================
     // 📌 4. 详情：查不到返回 null，由 Controller 决定 404
     // ==========================================
     //get id，允许null
-    public Device? GetDeviceById(int id)
+    public DeviceDto? GetDeviceById(int id)
     {
         //null就不KeyNotFoundException,浪费性能,null是正常的业务结果
-        return _db.Devices.Find(id);
+        var query = _db.Devices.Where(a => a.Id == id);
+        return query.Select(a => new DeviceDto
+        {
+            Id = a.Id,
+            Name = a.Name,
+            IpAddress = a.IpAddress
+        }).FirstOrDefault();
     }
 }
