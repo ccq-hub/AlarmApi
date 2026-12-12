@@ -3,6 +3,7 @@ using AlarmApi.Entities;
 using AlarmApi.Middleware;
 using AlarmApi.Services;
 using Microsoft.EntityFrameworkCore;
+using Scalar.AspNetCore;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,7 +33,11 @@ var app = builder.Build();
 // ==========================================
 // 📌 2. 开业后的系统接线 (必须在 Build 之后)
 // ==========================================
-if (app.Environment.IsDevelopment()) app.MapOpenApi();//JSON地图
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();            // JSON 地图：/openapi/v1.json
+    app.MapScalarApiReference(); // 能点的界面：/scalar/v1
+}
 app.UseMiddleware<GlobalExceptionMiddleware>();
 // 开启总台路由，允许请求进入 Controller
 app.MapControllers();
@@ -54,7 +59,9 @@ using (var scope = app.Services.CreateScope())
         (
         new Device(1, "大门摄像头", "192.168.1.100"),
         new Device(2, "烟雾报警器", "192.168.1.101"),
-        new Device(3, "红外传感器", "192.168.1.102")
+        new Device(3, "红外传感器", "192.168.1.102"),
+        new Device(4, "红外传感器2号", "192.168.1.103"),
+         new Device(5, "大门摄像头2号", "192.168.1.104")
         );
 
         dbContext.SaveChanges();

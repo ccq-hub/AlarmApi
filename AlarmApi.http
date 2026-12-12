@@ -83,3 +83,20 @@ Content-Type: application/json
 
 {"name":"重复测试","ipAddress":"192.168.1.100"}
 
+### 11. 
+
+DELETE  {{HostAddress}}/api/devices/999
+Content-Type: application/json
+### 12. 
+
+DELETE  {{HostAddress}}/api/devices/1
+Content-Type: application/json
+### 13. 
+
+DELETE  {{HostAddress}}/api/devices/4
+Content-Type: application/json
+
+### 14. 
+
+DELETE  {{HostAddress}}/api/devices/5
+Content-Type: application/json

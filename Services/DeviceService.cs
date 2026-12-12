@@ -1,6 +1,7 @@
 using AlarmApi.Dtos;
 using AlarmApi.Entities;
 using AlarmApi.Exceptions;
+
 namespace AlarmApi.Services;
 
 public class DeviceService
@@ -92,4 +93,29 @@ public class DeviceService
             IpAddress = a.IpAddress
         }).FirstOrDefault();
     }
+
+    public bool DeleteDevice(int id)
+    {
+        try
+        {
+            var device = _db.Devices.Find(id);
+            if (device == null)
+                return false;
+
+            if (!_db.Alarms.Any(a => a.DeviceId == id))
+                _db.Devices.Remove(device);
+            else
+                throw new DeviceHasAlarmsException("该设备还有告警未处理");
+
+            _db.SaveChanges();
+            return true;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+      when (ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
+        {
+            // 同时请求409
+            throw new DeviceHasAlarmsException("该设备还有告警未处理");
+        }
+    }
+
 }

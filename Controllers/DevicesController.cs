@@ -60,4 +60,14 @@ public class DevicesController : ControllerBase
         var response = ApiResult<DeviceDto>.Success(result);
         return CreatedAtAction(nameof(GetDeviceById), new { id = result.Id }, response);
     }
+
+    [HttpDelete("{id}")]
+    public IActionResult DeleteDevice(int id)
+    {
+        bool device = _deviceService.DeleteDevice(id);
+        if (device)
+            return NoContent();
+
+        return NotFound(ApiResult<Device>.Fail($"找不到 ID 为 {id} 的设备", 404));
+    }
 }
