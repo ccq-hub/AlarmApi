@@ -1,7 +1,7 @@
 using AlarmApi.Dtos;
 using AlarmApi.Entities;
 using AlarmApi.Exceptions;
-using Microsoft.AspNetCore.Authorization.Infrastructure;
+
 
 namespace AlarmApi.Services;
 
@@ -83,33 +83,36 @@ public class DeviceService
     // 📌 4. 详情：查不到返回 null，由 Controller 决定 404
     // ==========================================
     //get id，允许null
-    public DeviceDto? GetDeviceById(int id)
+    public DeviceDto GetDeviceById(int id)
     {
-        //null就不KeyNotFoundException,浪费性能,null是正常的业务结果
-        var query = _db.Devices.Where(a => a.Id == id);
-        return query.Select(a => new DeviceDto
+        var query = _db.Devices.Where(a => a.Id == id)
+        .Select(a => new DeviceDto
         {
             Id = a.Id,
             Name = a.Name,
             IpAddress = a.IpAddress
         }).FirstOrDefault();
+
+        if (query == null)
+            throw new NotFoundException($"没有id为{id}的设备");
+
+        return query;
     }
 
-    public bool DeleteDevice(int id)
+    public void DeleteDevice(int id)
     {
+        var device = _db.Devices.Find(id);
+        if (device == null)
+            throw new NotFoundException($"没有id为{id}的设备");
+
+        if (!_db.Alarms.Any(a => a.DeviceId == id))
+            _db.Devices.Remove(device);
+        else
+            throw new DeviceHasAlarmsException("（检查拦截）该设备还有告警未处理");
         try
         {
-            var device = _db.Devices.Find(id);
-            if (device == null)
-                return false;
-
-            if (!_db.Alarms.Any(a => a.DeviceId == id))
-                _db.Devices.Remove(device);
-            else
-                throw new DeviceHasAlarmsException("（检查拦截）该设备还有告警未处理");
-
             _db.SaveChanges();
-            return true;
+
         }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
       when (ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })

@@ -40,10 +40,7 @@ public class DevicesController : ControllerBase
     public IActionResult GetDeviceById(int id)
     {
         var device = _deviceService.GetDeviceById(id);
-        if (device == null)
-        {
-            return NotFound(ApiResult<DeviceDto>.Fail($"找不到 ID 为 {id} 的设备", 404));
-        }
+
         return Ok(ApiResult<DeviceDto>.Success(device));
     }
 
@@ -64,11 +61,8 @@ public class DevicesController : ControllerBase
     [HttpDelete("{id}")]
     public IActionResult DeleteDevice(int id)
     {
-        bool device = _deviceService.DeleteDevice(id);
-        if (device)
-            return NoContent();
-
-        return NotFound(ApiResult<DeviceDto>.Fail($"找不到 ID 为 {id} 的设备", 404));
+        _deviceService.DeleteDevice(id);
+        return NoContent();
     }
     [HttpPut("{id}")]
     public IActionResult UpdateDevice(int id, DeviceUpdateDto dto)
