@@ -68,6 +68,12 @@ public class DevicesController : ControllerBase
         if (device)
             return NoContent();
 
-        return NotFound(ApiResult<Device>.Fail($"找不到 ID 为 {id} 的设备", 404));
+        return NotFound(ApiResult<DeviceDto>.Fail($"找不到 ID 为 {id} 的设备", 404));
+    }
+    [HttpPut("{id}")]
+    public IActionResult UpdateDevice(int id, DeviceUpdateDto dto)
+    {
+        var newdevice = _deviceService.UpdateDevice(id, dto);
+        return Ok(ApiResult<DeviceDto>.Success(newdevice));
     }
 }

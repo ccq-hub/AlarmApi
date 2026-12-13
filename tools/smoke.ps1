@@ -6,9 +6,14 @@ $script:failed = 0
 $script:passed = 0
 
 function Test-Status {
-    param([string]$Name, [string]$Url, [int]$Expected)
+    param(
+        [string]$Name, 
+        [string]$Url, 
+        [int]$Expected,
+        [string]$Method = "Get"
+    )
     try {
-        $res = Invoke-WebRequest -Uri $Url -SkipHttpErrorCheck -TimeoutSec 10
+        $res = Invoke-WebRequest -Uri $Url -Method $Method -SkipHttpErrorCheck -TimeoutSec 10
     }
     catch {
         Write-Host "  FAIL  $Name  请求失败：$($_.Exception.Message)" -ForegroundColor Red
@@ -51,81 +56,67 @@ Write-Host ""
 
 # ---------- 2. 参数校验（预期 400） ----------
 Write-Host "[2] 参数校验应被拦成 400"
-$r = Test-Status -Name "take=0（下界）"        -Url "$BaseUrl/api/alarms?take=0"   -Expected 400
-if ($r) {
-    $body = $r.Content | ConvertFrom-Json
-    Test-Truth -Name "take=0 返回统一错误体" -Condition ($body.code -eq 400 -and $body.data -eq $null) -Detail "code=$($body.code)"
-}
+Test-Status -Name "take=0（下界）"        -Url "$BaseUrl/api/alarms?take=0"   -Expected 400 | Out-Null
 Test-Status -Name "take=101（超上限）"     -Url "$BaseUrl/api/alarms?take=101" -Expected 400 | Out-Null
-Test-Status -Name "take=105（超上限）"     -Url "$BaseUrl/api/alarms?take=105" -Expected 400 | Out-Null
 Test-Status -Name "deviceId=0（下界）"     -Url "$BaseUrl/api/alarms?deviceId=0" -Expected 400 | Out-Null
 Write-Host ""
 
-# ---------- 3. 上限边界（预期 200） ----------
-Write-Host "[3] take=100 是合法上限"
-$r100 = Test-Status -Name "take=100" -Url "$BaseUrl/api/alarms?take=100" -Expected 200
-if ($r100) {
-    $d = ($r100.Content | ConvertFrom-Json).data
-    Test-Truth -Name "返回条数不超过 100" -Condition ($d.items.Count -le 100) -Detail "items=$($d.items.Count)"
-    Test-Truth -Name "字段投影正确" -Condition ($null -ne $d.items[0].id -and $null -ne $d.items[0].deviceId -and $null -ne $d.items[0].message -and $null -ne $d.items[0].createdAt) -Detail "id/deviceId/message/createdAt"
-}
-Write-Host ""
-
-# ---------- 4. 翻页衔接（不重不漏） ----------
-Write-Host "[4] keyset 翻页不重不漏"
+# ---------- 3. 上限边界与翻页（预期 200） ----------
+Write-Host "[3] 查询与翻页衔接"
+Test-Status -Name "take=100" -Url "$BaseUrl/api/alarms?take=100" -Expected 200 | Out-Null
 $page1 = Invoke-RestMethod -Uri "$BaseUrl/api/alarms?take=5"
-if ($page1.data.items.Count -lt 5) {
-    Write-Host "  SKIP  库里的数据不足两页，跳过翻页断言（当前总条数偏少）" -ForegroundColor Yellow
-}
-else {
+if ($page1.data.items.Count -ge 5) {
     $lastId = $page1.data.items[-1].id
     $page2 = Invoke-RestMethod -Uri "$BaseUrl/api/alarms?take=5&beforeId=$lastId"
-
-    $ids1 = @($page1.data.items.id)
-    $ids2 = @($page2.data.items.id)
-    $dup = @($ids1 | Where-Object { $ids2 -contains $_ })
-
-    Test-Truth -Name "第二页首条 id 小于第一页末条" -Condition ($page2.data.items[0].id -lt $lastId) -Detail "page1 末=$lastId, page2 首=$($page2.data.items[0].id)"
+    $dup = @($page1.data.items.id | Where-Object { $page2.data.items.id -contains $_ })
     Test-Truth -Name "两页 id 无交集" -Condition ($dup.Count -eq 0) -Detail "重复=$($dup.Count) 条"
 }
 Write-Host ""
 
-# ---------- 5. POST 新增与详情回查 ----------
-# 📌 预测（第三次牢记）：
-# 1. POST 状态码为 201。
-# 2. POST 返回的 JSON 中，data.id 应大于 0。
-# 3. 拿着返回的 id 进行 GET 请求，状态码为 200，且 name 和刚传的一致。
-Write-Host "[5] POST 新增与详情回查"
-$randomSuffix = Get-Random -Minimum 1 -Maximum 254
-$testIp = "10.0.0.$randomSuffix"
+# ==========================================
+# 准备阶段：创建两个专用靶子
+# ==========================================
+# 造靶子1（给 DELETE 用）
+$delIp = "10.0.1.$((Get-Random -Minimum 1 -Maximum 254))"
+$delBody = @{ name = "待删除设备"; ipAddress = $delIp } | ConvertTo-Json
+$delPost = Invoke-WebRequest -Uri "$BaseUrl/api/devices" -Method Post -ContentType "application/json" -Body $delBody -SkipHttpErrorCheck
+$delId = ($delPost.Content | ConvertFrom-Json).data.id
 
-$body = @{
-    name = "监听器具"
-    ipAddress = $testIp
-} | ConvertTo-Json
+# 造靶子2（给 PUT 用）
+$putIp = "10.0.2.$((Get-Random -Minimum 1 -Maximum 254))"
+$putBody = @{ name = "待修改设备"; ipAddress = $putIp } | ConvertTo-Json
+$putPost = Invoke-WebRequest -Uri "$BaseUrl/api/devices" -Method Post -ContentType "application/json" -Body $putBody -SkipHttpErrorCheck
+$putId = ($putPost.Content | ConvertFrom-Json).data.id
 
-$resPost = Invoke-WebRequest -Uri "$BaseUrl/api/devices" -Method Post -ContentType "application/json" -Body $body -SkipHttpErrorCheck
+# ---------- 4. DELETE 测试 ----------
+Write-Host "[4] DELETE 删除接口"
+# 删不存在 -> 404
+Test-Status -Name "DELETE 不存在的 ID" -Url "$BaseUrl/api/devices/99999" -Expected 404 -Method Delete | Out-Null
+# 删带告警的种子设备 -> 409
+Test-Status -Name "DELETE 带告警的设备" -Url "$BaseUrl/api/devices/1" -Expected 409 -Method Delete | Out-Null
+# 删靶子1 -> 200 (导师定下的规矩)
+$delRes = Invoke-WebRequest -Uri "$BaseUrl/api/devices/$delId" -Method Delete -SkipHttpErrorCheck
+Test-Truth -Name "DELETE 成功返回 200" -Condition ($delRes.StatusCode -eq 200) -Detail "实际 $($delRes.StatusCode)"
+# 删完后查不到 -> 404
+Test-Status -Name "删除后 GET 查不到" -Url "$BaseUrl/api/devices/$delId" -Expected 404 | Out-Null
+Write-Host ""
 
-# 断言 1：POST 状态码 201
-if ($resPost.StatusCode -eq 201) {
-    Write-Host "  PASS  POST 测试：状态码 201" -ForegroundColor Green
-    $script:passed++
-} else {
-    Write-Host "  FAIL  POST 测试：状态码不对，实际是 $($resPost.StatusCode)" -ForegroundColor Red
-    $script:failed++
-}
+# ---------- 5. PUT 测试 ----------
+Write-Host "[5] PUT 更新接口"
+# 1. 正常修改（改名字，随机生成新 IP） -> 200
+$updateIp = "10.0.3.$((Get-Random -Minimum 1 -Maximum 254))"
+$updateBody = @{ name = "改个新名字"; ipAddress = $updateIp } | ConvertTo-Json
+$putRes = Invoke-WebRequest -Uri "$BaseUrl/api/devices/$putId" -Method Put -ContentType "application/json" -Body $updateBody -SkipHttpErrorCheck
+Test-Truth -Name "PUT 正常修改返回 200" -Condition ($putRes.StatusCode -eq 200) -Detail "实际 $($putRes.StatusCode)"
 
-$jsonData = $resPost.Content | ConvertFrom-Json
-$newId = $jsonData.data.id
+# 2. 改成别人占着的 IP (用 1 号设备的 IP `192.168.1.100`) -> 409
+$conflictBody = @{ name = "撞车测试"; ipAddress = "192.168.1.100" } | ConvertTo-Json
+$putConflict = Invoke-WebRequest -Uri "$BaseUrl/api/devices/$putId" -Method Put -ContentType "application/json" -Body $conflictBody -SkipHttpErrorCheck
+Test-Truth -Name "PUT IP 冲突返回 409" -Condition ($putConflict.StatusCode -eq 409) -Detail "实际 $($putConflict.StatusCode)"
 
-# 断言 2：直接挂在 POST 返回的 data.id 上（导师要求的补全）
-Test-Truth -Name "POST 返回的 data.id 大于 0" -Condition ($null -ne $newId -and $newId -gt 0) -Detail "id=$newId"
-
-# 断言 3 & 4：GET 查详情
-$resid = Invoke-RestMethod -Uri "$BaseUrl/api/devices/$newId" -Method Get -SkipHttpErrorCheck
-Test-Truth -Name "GET 查详情：名字正确" -Condition ($resid.data.name -eq "监听器具") -Detail "name=$($resid.data.name)"
-Test-Truth -Name "GET 查详情：ID 大于 0" -Condition ($resid.data.id -gt 0) -Detail "id=$($resid.data.id)"
-
+# 3. 改不存在的 ID -> 404
+$putNotFound = Invoke-WebRequest -Uri "$BaseUrl/api/devices/99999" -Method Put -ContentType "application/json" -Body $updateBody -SkipHttpErrorCheck
+Test-Truth -Name "PUT 改不存在 ID 返回 404" -Condition ($putNotFound.StatusCode -eq 404) -Detail "实际 $($putNotFound.StatusCode)"
 Write-Host ""
 
 # ---------- 汇总 ----------

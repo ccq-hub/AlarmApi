@@ -28,6 +28,19 @@ public class Device
     // 1防空 2防段数 3字符集 4前导零 5越界
     public Device(int id, string name, string ipAddress)
     {
+        Validate(name, ipAddress);
+        this.Id = id;
+        this.Name = name;
+        this.IpAddress = ipAddress;
+    }
+    public void Update(string name, string ipAddress)
+    {
+        Validate(name, ipAddress);
+        this.Name = name;
+        this.IpAddress = ipAddress;
+    }
+    private void Validate(string name, string ipAddress)
+    {
         // 1. 防空
         if (string.IsNullOrWhiteSpace(name)) throw new BadRequestException("设备名称不能为空");
         if (string.IsNullOrWhiteSpace(ipAddress)) throw new BadRequestException("IP 不能为空或纯空格");
@@ -49,8 +62,5 @@ public class Device
             if (num < 0 || num > 255) throw new BadRequestException($"IP 格式不合法：{ipAddress}（数字越界）");
         }
 
-        this.Id = id;
-        this.Name = name;
-        this.IpAddress = ipAddress;
     }
 }

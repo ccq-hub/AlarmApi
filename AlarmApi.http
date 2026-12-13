@@ -100,3 +100,32 @@ Content-Type: application/json
 
 DELETE  {{HostAddress}}/api/devices/5
 Content-Type: application/json
+ 
+
+### 15. 测 PUT 修改（把 5 号设备改个名字和地址）
+PUT {{HostAddress}}/api/devices/5
+Content-Type: application/json
+
+{
+  "name": "改个新名字",
+  "ipAddress": "10.0.0.88"
+}
+
+### 16. 修改5的ip与1相同测试409
+
+PUT {{HostAddress}}/api/devices/5
+Content-Type: application/json
+
+{
+  "name": "改个新名字",
+  "ipAddress": "192.168.1.100"
+}
+### 17. 测试不存在的6，返回404
+
+PUT {{HostAddress}}/api/devices/6
+Content-Type: application/json
+
+{
+  "name": "改个新名字",
+  "ipAddress": "192.168.1.100"
+}

@@ -43,6 +43,7 @@ public class GlobalExceptionMiddleware
 
             var (statusCode, message) = ex switch
             {
+                NotFoundException not => (404, not.Message),
                 DuplicateIpException dup => (409, dup.Message),
                 DeviceHasAlarmsException dev => (409, dev.Message),
                 BadRequestException bad => (400, bad.Message),

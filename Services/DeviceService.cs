@@ -1,6 +1,7 @@
 using AlarmApi.Dtos;
 using AlarmApi.Entities;
 using AlarmApi.Exceptions;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 
 namespace AlarmApi.Services;
 
@@ -105,7 +106,7 @@ public class DeviceService
             if (!_db.Alarms.Any(a => a.DeviceId == id))
                 _db.Devices.Remove(device);
             else
-                throw new DeviceHasAlarmsException("该设备还有告警未处理");
+                throw new DeviceHasAlarmsException("（检查拦截）该设备还有告警未处理");
 
             _db.SaveChanges();
             return true;
@@ -114,8 +115,35 @@ public class DeviceService
       when (ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 })
         {
             // 同时请求409
-            throw new DeviceHasAlarmsException("该设备还有告警未处理");
+            throw new DeviceHasAlarmsException("（数据库拦截）该设备还有告警未处理");
         }
     }
+    public DeviceDto UpdateDevice(int id, DeviceUpdateDto dto)
+    {
+        var device = _db.Devices.Find(id);
+        if (device == null)
+            throw new NotFoundException($"没有id为{id}的设备");
+        if (_db.Devices.Any(d => d.IpAddress == dto.IpAddress && d.Id != id))
+            throw new DuplicateIpException(dto.IpAddress, "检查拦截");
 
+        device.Update(dto.Name, dto.IpAddress);
+
+        try
+        {
+            _db.SaveChanges();
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+              when (ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteExtendedErrorCode: 2067 })
+        {
+            // 同时请求409
+            throw new DuplicateIpException(dto.IpAddress, "数据库唯一索引拦截");
+        }
+
+        return new DeviceDto
+        {
+            Id = device.Id,
+            Name = device.Name,
+            IpAddress = device.IpAddress
+        };
+    }
 }
