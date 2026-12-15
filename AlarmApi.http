@@ -129,3 +129,8 @@ Content-Type: application/json
   "name": "改个新名字",
   "ipAddress": "192.168.1.100"
 }
+### 17 只传 name 不传 ipAddress，期望 400
+PUT {{HostAddress}}/api/devices/5
+Content-Type: application/json
+
+{ "name": "只传名字" }
